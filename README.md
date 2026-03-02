@@ -12,6 +12,7 @@ The setup uses:
 
 ## Contents
 
+- [Startup Context (2 min)](#startup-context-2-min)
 - [Go Quick Start](#go-quick-start)
 - [Quick Start](#quick-start)
 - [Prompt Commands](#prompt-commands)
@@ -28,6 +29,67 @@ The setup uses:
 - [Where to Find Values](#where-to-find-values)
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
+
+## Startup Context (2 min)
+
+Use this section as a quick orientation when you start work in this repo.
+
+### What this project is
+
+- Azure DevOps PR review tooling for Copilot prompt workflows.
+- Prompts live in `.github/prompts/` and the skill runner is Go-based at `.github/tools/skills-go/`.
+- Main workflows: review PRs, manage review votes/threads, and run dependency advisory checks.
+
+### Start here first
+
+```bash
+cd .github/tools/skills-go
+go version
+go test -short ./...
+```
+
+### Required runtime context
+
+- Azure DevOps PAT env var: `ADO_PAT_<normalized_org>`
+- Optional (security checks): `GH_SEC_PAT`
+- Core identifiers used by commands: `ORG`, `PROJECT`, `REPO`, `PR` (and sometimes `ITERATION`)
+
+### Most-used commands
+
+```text
+/pr-review review pr 1
+/pr-review approve with suggestions pr 1
+/sec-review
+```
+
+### Copilot session bootstrap (copy/paste)
+
+Paste this at the start of a new Copilot chat and replace placeholders:
+
+```text
+Workspace: <repo_root_name>
+Review target: org=<org> project=<project> repo=<repo> pr=<pr_id>
+Standards paths: <path1>, <path2>
+Security context: use GH advisories if dependency manifests changed
+
+Tasks:
+1) /pr-review review pr <pr_id> in <org>/<project>/<repo>
+2) Deduplicate against existing threads before posting comments
+3) Post only actionable findings (severity, impact, concrete fix)
+```
+
+For security-only startup, use:
+
+```text
+/sec-review focus on changed dependencies and auth-sensitive code
+```
+
+### Key repo paths
+
+- `.github/prompts/pr-review.prompt.md`
+- `.github/prompts/sec-review.prompt.md`
+- `.github/skills/`
+- `.github/tools/skills-go/`
 
 ## Go Quick Start
 
@@ -341,10 +403,12 @@ Run all skills through `skills-go` from `.github/tools/skills-go`.
 | `get-pr-changes` | Lists changed files for a PR iteration. |
 | `get-pr-changed-files` | Returns projected changed files (`path`, `changeType`, `changeTrackingId`, `isFolder`). |
 | `get-pr-diff-line-mapper` | Maps changed files to line-level diff hunks (`old/new` ranges and per-hunk counts). |
+| `build-pr-line-link` | Builds a URL-encoded Azure DevOps PR files-view link to an exact file line/range. |
 | `get-file-content` | Gets file content at a path/version (branch/commit/tag). |
 | `get-commit-diffs` | Gets a diff summary between two versions. |
 | `list-repositories` | Lists repositories in a project. |
 | `list-projects` | Lists projects in an organization. |
+| `create-task` | Creates a Task work item and links it as a child of a specified User Story. |
 | `get-github-advisories` | Queries GitHub advisories for `package` or `package@version` in an ecosystem. |
 | `get-pr-dependency-advisories` | Scans changed dependency manifests and queries GitHub advisories. |
 | `post-pr-comment` | Posts an inline or general PR comment thread. |

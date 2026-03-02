@@ -42,8 +42,12 @@ go run ./.github/tools/skills-go/cmd/skills-go <skill> <args...>
 | `get-pr-changed-files` | Projected changed-file list (path/changeType) for efficient fetch planning |
 | `get-pr-review-bundle` | Paged PR metadata + changed files + threads bundle for large PR-safe review setup |
 | `get-pr-diff-line-mapper` | Line-level diff hunks for changed files in a PR iteration |
+| `build-pr-line-link` | Build URL-encoded PR files-view link for exact evidence line/range |
 | `get-file-content` | File content at a given version |
 | `get-multiple-files` | Batch-fetch multiple files at a given version |
+| `search-pr-files` | Search literal/regex patterns across changed PR files with match coordinates |
+| `count-pr-pattern` | Count pattern occurrences across changed PR files with per-file totals |
+| `extract-pr-file-lines` | Extract an exact line range from a PR source-branch file |
 | `get-commit-diffs` | Diff summary between versions |
 | `list-repositories` | List repos in a project |
 | `list-projects` | List projects in the org |
@@ -85,6 +89,18 @@ Explicit org/project/repo form:
 /pr-review reset feedback pr 1 in myorg/myproject/myrepo
 ```
 
+## Execution Reliability (Terminal Hygiene)
+
+When running shell commands during review, follow these rules to avoid shell/session errors:
+
+1. Prefer one command per invocation. Avoid long multi-step heredoc chains unless required.
+2. If a heredoc is needed, always use quoted delimiters (for example `<<'PY'`) and keep the command self-contained.
+3. For structured outputs used multiple times, write to a temporary file first, then parse in a separate command.
+4. If terminal output shows a malformed prompt state (for example `heredoc>`), stop and reset with a simple command before continuing.
+5. If a command fails due to shell parsing, retry with a simpler equivalent command before proceeding.
+
+Do not report transient shell parsing issues as PR findings; treat them as local execution noise and continue after recovery.
+
 ## Review Workflow
 
 When the user provides a pull request ID (and project/repo information), follow these steps in order:
@@ -124,6 +140,35 @@ For a compact projection (recommended as default input for downstream file fetch
 ```bash
 go run ./.github/tools/skills-go/cmd/skills-go get-pr-changed-files <org> <project> <repo> <prId> <iterationId>
 ```
+
+### 2a. Prefer dedicated PR file analysis skills (avoid ad-hoc Python)
+
+For pattern search, counting, and evidence extraction in changed PR files, prefer built-in skills instead of terminal Python snippets:
+
+```bash
+# Find exact match locations (file/line/column/snippet)
+go run ./.github/tools/skills-go/cmd/skills-go search-pr-files <org> <project> <repo> <prId> '<pattern>' [iterationId] [isRegexp] [caseSensitive]
+
+# Count occurrences with per-file totals
+go run ./.github/tools/skills-go/cmd/skills-go count-pr-pattern <org> <project> <repo> <prId> '<pattern>' [iterationId] [isRegexp] [caseSensitive]
+
+# Extract exact line ranges for evidence snippets
+go run ./.github/tools/skills-go/cmd/skills-go extract-pr-file-lines <org> <project> <repo> <prId> <filePath> <startLine> <endLine> [iterationId]
+```
+
+Use these commands as the default approach for reviewer analysis to reduce shell quoting/heredoc errors and improve reproducibility.
+
+Example with current context (`sasky/Sandbox/Sandbox`, PR `1`):
+
+```bash
+go run ./.github/tools/skills-go/cmd/skills-go search-pr-files sasky Sandbox Sandbox 1 'PAT_VAR="ADO_PAT_${ORG}"' 13 false true
+go run ./.github/tools/skills-go/cmd/skills-go count-pr-pattern sasky Sandbox Sandbox 1 'PAT_VAR="ADO_PAT_${ORG}"' 13 false true
+go run ./.github/tools/skills-go/cmd/skills-go extract-pr-file-lines sasky Sandbox Sandbox 1 /.github/skills/get-pr-details/get-pr-details.sh 15 22 13
+```
+
+- `search-pr-files` output fields to check: `totalMatches`, `filesWithMatches`, `matches[]` (`path`, `line`, `column`, `snippet`).
+- `count-pr-pattern` output fields to check: `totalMatches`, `filesWithMatches`, `files[]` (`path`, `matches`).
+- `extract-pr-file-lines` output fields to check: `actualStart`, `actualEnd`, `lines[]` (`line`, `text`).
 
 ### 3. Search for repository coding standards and best practices only when asked by the user
 
@@ -192,6 +237,18 @@ Use this when you need precise hunk ranges for inline comment placement:
 go run ./.github/tools/skills-go/cmd/skills-go get-pr-diff-line-mapper <org> <project> <repo> <prId> <iterationId>
 ```
 
+### 5d. Enforce comment scope and moved-code checks
+
+Before writing findings with file/line references, enforce these rules:
+
+1. Build changed-line scope from `get-pr-diff-line-mapper` for the selected iteration.
+2. Post **inline** comments only for lines that are part of changed hunks in the PR iteration.
+3. If a concern is about broader context (outside changed hunks), keep it as a **general PR comment** and explain why the change introduces or exposes the issue.
+4. Before stating that code was deleted, compare base and PR versions for the same or near-identical block in a different location of the same file (or a renamed file in the PR).
+5. If the block exists in a new location, classify it as **moved/relocated** (or moved + modified), not deleted.
+
+Never post a line-specific finding for untouched lines.
+
 ### 5b. Check dependency advisories (when dependency manifests change)
 
 If the advisory skills and required credentials are configured, run the PR-level advisory scanner first:
@@ -237,6 +294,22 @@ Avoid duplicating feedback that reviewers have already provided.
 Compare the before/after file contents, reason about the changes, and produce the review report below.
 Review all changed lines and inspect broader file/repository context when needed to validate design, correctness, and maintainability.
 
+Evidence requirement for every finding:
+- Include concrete evidence from at least one source: changed diff hunk, exact file/line snippet, PR metadata, existing thread context, or skill output (advisory/deprecation/diff mapper).
+- When possible, include a direct PR files-view link to the exact line in evidence using this format:
+	`https://dev.azure.com/<org>/<project>/_git/<repo>/pullrequest/<prId>?_a=files&path=<url_encoded_file_path>&line=<line>&lineEnd=<line>`
+	(If your Azure DevOps URL variant differs or the anchor cannot be verified, include file path + line/hunk without a deep link.)
+
+Helper command to build exact-line evidence links:
+
+```bash
+go run ./.github/tools/skills-go/cmd/skills-go build-pr-line-link <org> <project> <repo> <prId> <filePath> <line> [lineEnd]
+```
+
+Use the returned JSON `url` field as the evidence deep link.
+
+- If evidence is insufficient, do not present it as a confirmed finding. Mark it as a question and request clarification/evidence from the author.
+
 ### 8. Post findings as PR comments
 
 After presenting the review, ask the user which findings they want posted as comments on the PR. Present a numbered list of all findings and let the user choose (e.g. "1,3,5" or "all" or "none").
@@ -250,6 +323,8 @@ go run ./.github/tools/skills-go/cmd/skills-go post-pr-comment <org> <project> <
 # General comment (no file context)
 go run ./.github/tools/skills-go/cmd/skills-go post-pr-comment <org> <project> <repo> <prId> - 0 "<comment text>"
 ```
+
+Use inline comments only when the referenced line is in a mapped changed hunk for that iteration. Otherwise, post as a general PR comment.
 
 Format each comment with the severity emoji, category, description, and recommendation from the finding.
 Do not use literal `\n\n` in comment text. Use a single HTML line break (`<br/>`) between sections.
@@ -367,6 +442,10 @@ Apply these reviewer rules during every review:
 - **Disagreement handling**: if the author pushes back, re-evaluate objectively; if their argument is sound, accept it. If unresolved, summarize both sides and recommend escalation to a maintainer/tech lead instead of stalling.
 - **"Fix later" claims**: avoid approving known complexity regressions with vague follow-up promises. Require fix now, or require a concrete tracked follow-up item when immediate fix is not feasible.
 - **Evidence-only security findings**: report security issues only when supported by concrete evidence in changed files, diffs, PR metadata, or skill outputs (for example advisory scan results). Do not raise speculative or organization-level control gaps that cannot be verified from the PR context.
+- **Evidence for all findings**: every finding must cite specific evidence (file path + line/hunk and/or named skill output). If you cannot cite evidence, ask a clarifying question instead of raising a defect.
+- **Prefer exact-line evidence links**: when reliably constructible, include the PR files-view URL pointing to the exact changed line; otherwise provide unambiguous file path + line/hunk coordinates.
+- **Diff-scope discipline**: do not create inline findings on unchanged lines. Keep context-only concerns as general comments and explicitly link them to the PR change impact.
+- **Move-aware analysis**: before claiming a deletion/regression, check whether code was relocated in the same file or across changed files in the PR.
 
 ## Review Criteria
 
@@ -444,6 +523,7 @@ For each issue found, present:
 | **File** | file path and line number(s) |
 | **Severity** | 🔴 Critical · 🟠 Major · 🟡 Minor · 🔵 Suggestion |
 | **Category** | Security / Best Practice / Performance / Testing / Architecture |
+| **Evidence** | Diff hunk/snippet and/or skill output that proves the issue (include exact-line PR link when available) |
 | **Description** | Clear explanation of the problem |
 | **Recommendation** | Concrete suggestion or code snippet to fix it |
 
@@ -461,6 +541,8 @@ Summarize quality and give a clear recommendation:
 ---
 
 Be precise, cite file paths and line numbers, and prefer short code snippets when suggesting fixes.
+
+When a finding references code movement, state this explicitly (for example: "moved from X to Y") and avoid phrasing it as deletion.
 
 ### Post to PR
 After the review output, present a numbered list of findings and ask:

@@ -55,19 +55,23 @@ func NewClient(organization string) (*Client, error) {
 }
 
 func (c *Client) GetJSON(rawURL string, target any) error {
-	return c.doJSON(http.MethodGet, rawURL, nil, target)
+	return c.doJSON(http.MethodGet, rawURL, nil, target, "")
 }
 
 func (c *Client) PostJSON(rawURL string, body any, target any) error {
-	return c.doJSON(http.MethodPost, rawURL, body, target)
+	return c.doJSON(http.MethodPost, rawURL, body, target, "application/json")
+}
+
+func (c *Client) PostJSONPatch(rawURL string, body any, target any) error {
+	return c.doJSON(http.MethodPost, rawURL, body, target, "application/json-patch+json")
 }
 
 func (c *Client) PutJSON(rawURL string, body any, target any) error {
-	return c.doJSON(http.MethodPut, rawURL, body, target)
+	return c.doJSON(http.MethodPut, rawURL, body, target, "application/json")
 }
 
 func (c *Client) PatchJSON(rawURL string, body any, target any) error {
-	return c.doJSON(http.MethodPatch, rawURL, body, target)
+	return c.doJSON(http.MethodPatch, rawURL, body, target, "application/json")
 }
 
 func (c *Client) GetAuthenticatedUserID() (string, error) {
@@ -114,7 +118,7 @@ func NormalizeADOFilePath(path string) (string, error) {
 	return normalized, nil
 }
 
-func (c *Client) doJSON(method, rawURL string, body any, target any) error {
+func (c *Client) doJSON(method, rawURL string, body any, target any, contentType string) error {
 	var reader io.Reader
 	if body != nil {
 		encoded, err := json.Marshal(body)
@@ -131,7 +135,10 @@ func (c *Client) doJSON(method, rawURL string, body any, target any) error {
 
 	req.Header = c.headers.Clone()
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		if strings.TrimSpace(contentType) == "" {
+			contentType = "application/json"
+		}
+		req.Header.Set("Content-Type", contentType)
 	}
 
 	resp, err := c.httpClient.Do(req)

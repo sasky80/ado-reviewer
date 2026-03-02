@@ -34,6 +34,11 @@ If no path is provided, review the whole repository.
 - Use repository context (architecture, framework conventions, security docs) before judging.
 - Avoid duplicate findings; merge related observations into one clear issue.
 - Clearly separate **must-fix** from **hardening suggestions**.
+- This review operates on the **local filesystem/workspace context**. Use local evidence references (file path + line/range, snippet, command/skill output), not PR web links.
+
+Evidence requirement for every finding:
+- Cite at least one concrete source: exact file path + line/range, minimal snippet, or named command/skill output used to derive the finding.
+- If evidence is insufficient, do not present a confirmed vulnerability. Mark it as a question/assumption and ask for missing context.
 
 ## Audit Workflow
 
@@ -155,9 +160,31 @@ For each issue, include:
 | **Severity** | 🔴 Critical · 🟠 Major · 🟡 Minor · 🔵 Suggestion |
 | **Category** | Auth/AuthZ / Injection / Secrets / Crypto / Supply Chain / Config / etc. |
 | **Location** | File path + line number(s) |
-| **Evidence** | Specific risky code/config behavior observed |
+| **Evidence** | Specific risky code/config behavior observed, with local file/line references and/or command/skill output |
 | **Impact** | What an attacker could do |
 | **Recommendation** | Concrete fix (and snippet if useful) |
+
+Example evidence style (local filesystem):
+
+| Field | Value |
+|---|---|
+| **ID** | 1 |
+| **Severity** | 🟠 Major |
+| **Category** | Injection |
+| **Location** | `src/api/search.ts` lines 48-55 |
+| **Evidence** | String-concatenated SQL uses unsanitized `req.query.q`; see `src/api/search.ts` lines 50-52 (`"... WHERE name LIKE '%" + q + "%'"`). Confirmed by local grep output matching `LIKE '%" + q + "%'`. |
+| **Impact** | Attacker can inject SQL predicates to read/modify unauthorized data. |
+| **Recommendation** | Use parameterized query placeholders and bind `q` as a value. |
+
+| Field | Value |
+|---|---|
+| **ID** | 2 |
+| **Severity** | 🔴 Critical |
+| **Category** | Secrets |
+| **Location** | `infra/deploy.yaml` lines 22-29 |
+| **Evidence** | Hardcoded cloud access token in env var (`CLOUD_API_TOKEN: "ghp_xxx..."`) committed in `infra/deploy.yaml` line 24. Also surfaced by local secret-scan/grep result for `ghp_`. |
+| **Impact** | Token theft can allow unauthorized API access and deployment manipulation. |
+| **Recommendation** | Remove token from source, rotate immediately, and load via secret manager/CI secret reference. |
 
 If none are found, state: **No actionable security issues found in reviewed scope.**
 
@@ -180,6 +207,7 @@ Ask:
 
 - Do not invent vulnerabilities without code/config evidence.
 - Report security issues only when directly verifiable from in-scope code/config and available review tooling outputs.
+- Use local workspace evidence references (path + line/range/snippet or tool output); do not rely on PR URL deep links in this prompt.
 - Do not require controls that are impossible to verify from repository context.
 - Do not flood with style-only comments in a security audit.
 - When uncertain, explicitly state assumptions and lower confidence.

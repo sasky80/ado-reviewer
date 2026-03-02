@@ -7,11 +7,15 @@ Go-based skill runner for clean installations.
 - `check-deprecated-dependencies <ecosystem> <package> [version]`
 - `list-projects <organization>`
 - `list-repositories <organization> <project>`
+- `create-task <organization> <project> <userStoryId> <title> <description> [originalEstimate]`
 - `get-pr-details <organization> <project> <repositoryId> <pullRequestId>`
 - `get-pr-iterations <organization> <project> <repositoryId> <pullRequestId>`
 - `get-pr-changes <organization> <project> <repositoryId> <pullRequestId> <iterationId>`
 - `get-pr-changed-files <organization> <project> <repositoryId> <pullRequestId> <iterationId>`
 - `get-pr-threads <organization> <project> <repositoryId> <pullRequestId> [statusFilter] [excludeSystem]`
+- `search-pr-files <organization> <project> <repositoryId> <pullRequestId> <pattern> [iterationId] [isRegexp] [caseSensitive]`
+- `count-pr-pattern <organization> <project> <repositoryId> <pullRequestId> <pattern> [iterationId] [isRegexp] [caseSensitive]`
+- `extract-pr-file-lines <organization> <project> <repositoryId> <pullRequestId> <filePath> <startLine> <endLine> [iterationId]`
 - `post-pr-comment <organization> <project> <repositoryId> <pullRequestId> <filePath> <line> <comment>`
 - `update-pr-thread <organization> <project> <repositoryId> <pullRequestId> <threadId> [reply] [status]`
 - `get-file-content <organization> <project> <repositoryId> <path> [version] [versionType]`
@@ -20,6 +24,7 @@ Go-based skill runner for clean installations.
 - `get-github-advisories <ecosystem> <package> [version] [severity] [per_page]`
 - `get-pr-dependency-advisories <organization> <project> <repositoryId> <pullRequestId> [iterationId] [per_page]`
 - `get-pr-diff-line-mapper <organization> <project> <repositoryId> <pullRequestId> <iterationId>`
+- `build-pr-line-link <organization> <project> <repositoryId> <pullRequestId> <filePath> <line> [lineEnd]`
 - `accept-pr <organization> <project> <repositoryId> <pullRequestId>`
 - `approve-with-suggestions <organization> <project> <repositoryId> <pullRequestId>`
 - `wait-for-author <organization> <project> <repositoryId> <pullRequestId>`
@@ -59,6 +64,12 @@ go run ./cmd/skills-go list-repositories myorg MyProject
 ```
 
 ```bash
+go run ./cmd/skills-go create-task myorg MyProject 2 "Implement endpoint validation" "Add input validation and error handling for the endpoint."
+
+go run ./cmd/skills-go create-task myorg MyProject 2 "Implement endpoint validation" "Add input validation and error handling for the endpoint." 6
+```
+
+```bash
 go run ./cmd/skills-go get-pr-details myorg MyProject MyRepo 42
 ```
 
@@ -68,6 +79,22 @@ go run ./cmd/skills-go get-pr-iterations myorg MyProject MyRepo 42
 
 ```bash
 go run ./cmd/skills-go get-pr-changed-files myorg MyProject MyRepo 42 13
+```
+
+```bash
+go run ./cmd/skills-go search-pr-files myorg MyProject MyRepo 42 'PAT_VAR="ADO_PAT_${ORG}"' 13 false true
+```
+
+```bash
+go run ./cmd/skills-go count-pr-pattern myorg MyProject MyRepo 42 TODO 13 false false
+```
+
+```bash
+go run ./cmd/skills-go extract-pr-file-lines myorg MyProject MyRepo 42 /src/app.ts 10 20 13
+```
+
+```bash
+go run ./cmd/skills-go build-pr-line-link myorg MyProject MyRepo 42 /src/app.ts 120
 ```
 
 Output is normalized compact JSON:

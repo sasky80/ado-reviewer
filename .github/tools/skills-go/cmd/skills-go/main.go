@@ -14,10 +14,13 @@ import (
 	"ado-reviewer/.github/tools/skills-go/internal/diffmapper"
 	"ado-reviewer/.github/tools/skills-go/internal/files"
 	"ado-reviewer/.github/tools/skills-go/internal/iterations"
+	"ado-reviewer/.github/tools/skills-go/internal/prfiles"
+	"ado-reviewer/.github/tools/skills-go/internal/prlinks"
 	"ado-reviewer/.github/tools/skills-go/internal/projects"
 	"ado-reviewer/.github/tools/skills-go/internal/pullrequests"
 	"ado-reviewer/.github/tools/skills-go/internal/repositories"
 	"ado-reviewer/.github/tools/skills-go/internal/reviews"
+	"ado-reviewer/.github/tools/skills-go/internal/workitems"
 )
 
 const usageGetCommitDiffs = "usage: skills-go get-commit-diffs <organization> <project> <repositoryId> <baseVersion> <targetVersion> [baseVersionType] [targetVersionType]"
@@ -35,6 +38,8 @@ func main() {
 		handleListProjects(os.Args[2:])
 	case "list-repositories":
 		handleListRepositories(os.Args[2:])
+	case "create-task":
+		handleCreateTask(os.Args[2:])
 	case "get-pr-details":
 		handleGetPRDetails(os.Args[2:])
 	case "get-pr-iterations":
@@ -73,9 +78,143 @@ func main() {
 		handleGetPRDiffLineMapper(os.Args[2:])
 	case "get-pr-review-bundle":
 		handleGetPRReviewBundle(os.Args[2:])
+	case "search-pr-files":
+		handleSearchPRFiles(os.Args[2:])
+	case "count-pr-pattern":
+		handleCountPRPattern(os.Args[2:])
+	case "extract-pr-file-lines":
+		handleExtractPRFileLines(os.Args[2:])
+	case "build-pr-line-link":
+		handleBuildPRLineLink(os.Args[2:])
 	default:
 		fatalf("unsupported command: %s", command)
 	}
+}
+
+func handleBuildPRLineLink(args []string) {
+	if len(args) < 6 {
+		fatalf("usage: skills-go build-pr-line-link <organization> <project> <repositoryId> <pullRequestId> <filePath> <line> [lineEnd]")
+	}
+	lineEnd := ""
+	if len(args) >= 7 {
+		lineEnd = strings.TrimSpace(args[6])
+	}
+	result, err := prlinks.BuildPRLineLink(
+		strings.TrimSpace(args[0]),
+		strings.TrimSpace(args[1]),
+		strings.TrimSpace(args[2]),
+		strings.TrimSpace(args[3]),
+		args[4],
+		strings.TrimSpace(args[5]),
+		lineEnd,
+	)
+	if err != nil {
+		fatalErr(err)
+	}
+	printJSON(result)
+}
+
+func handleSearchPRFiles(args []string) {
+	if len(args) < 5 {
+		fatalf("usage: skills-go search-pr-files <organization> <project> <repositoryId> <pullRequestId> <pattern> [iterationId] [isRegexp] [caseSensitive]")
+	}
+
+	iterationID := ""
+	if len(args) >= 6 {
+		iterationID = strings.TrimSpace(args[5])
+	}
+	isRegexp := false
+	if len(args) >= 7 {
+		isRegexp = strings.EqualFold(strings.TrimSpace(args[6]), "true")
+	}
+	caseSensitive := false
+	if len(args) >= 8 {
+		caseSensitive = strings.EqualFold(strings.TrimSpace(args[7]), "true")
+	}
+
+	result, err := prfiles.SearchPRFiles(
+		strings.TrimSpace(args[0]),
+		strings.TrimSpace(args[1]),
+		strings.TrimSpace(args[2]),
+		strings.TrimSpace(args[3]),
+		iterationID,
+		args[4],
+		isRegexp,
+		caseSensitive,
+	)
+	if err != nil {
+		fatalErr(err)
+	}
+	printJSON(result)
+}
+
+func handleCountPRPattern(args []string) {
+	if len(args) < 5 {
+		fatalf("usage: skills-go count-pr-pattern <organization> <project> <repositoryId> <pullRequestId> <pattern> [iterationId] [isRegexp] [caseSensitive]")
+	}
+
+	iterationID := ""
+	if len(args) >= 6 {
+		iterationID = strings.TrimSpace(args[5])
+	}
+	isRegexp := false
+	if len(args) >= 7 {
+		isRegexp = strings.EqualFold(strings.TrimSpace(args[6]), "true")
+	}
+	caseSensitive := false
+	if len(args) >= 8 {
+		caseSensitive = strings.EqualFold(strings.TrimSpace(args[7]), "true")
+	}
+
+	result, err := prfiles.CountPRPattern(
+		strings.TrimSpace(args[0]),
+		strings.TrimSpace(args[1]),
+		strings.TrimSpace(args[2]),
+		strings.TrimSpace(args[3]),
+		iterationID,
+		args[4],
+		isRegexp,
+		caseSensitive,
+	)
+	if err != nil {
+		fatalErr(err)
+	}
+	printJSON(result)
+}
+
+func handleExtractPRFileLines(args []string) {
+	if len(args) < 7 {
+		fatalf("usage: skills-go extract-pr-file-lines <organization> <project> <repositoryId> <pullRequestId> <filePath> <startLine> <endLine> [iterationId]")
+	}
+
+	startLine, err := strconv.Atoi(strings.TrimSpace(args[5]))
+	if err != nil {
+		fatalf("startLine must be an integer")
+	}
+	endLine, err := strconv.Atoi(strings.TrimSpace(args[6]))
+	if err != nil {
+		fatalf("endLine must be an integer")
+	}
+
+	iterationID := ""
+	if len(args) >= 8 {
+		iterationID = strings.TrimSpace(args[7])
+	}
+
+	result, err := prfiles.ExtractPRFileLines(
+		strings.TrimSpace(args[0]),
+		strings.TrimSpace(args[1]),
+		strings.TrimSpace(args[2]),
+		strings.TrimSpace(args[3]),
+		args[4],
+		startLine,
+		endLine,
+		iterationID,
+	)
+	if err != nil {
+		fatalErr(err)
+	}
+	printJSON(result)
 }
 
 func handleSetVote(args []string, vote int, command string) {
@@ -124,6 +263,45 @@ func handleGetFileContent(args []string) {
 	if err != nil {
 		fatalErr(err)
 	}
+	printJSON(result)
+}
+
+func handleCreateTask(args []string) {
+	if len(args) < 5 {
+		fatalf("usage: skills-go create-task <organization> <project> <userStoryId> <title> <description> [originalEstimate]")
+	}
+
+	descriptionParts := append([]string{}, args[4:]...)
+	originalEstimate := ""
+	if len(descriptionParts) > 1 {
+		lastArg := strings.TrimSpace(descriptionParts[len(descriptionParts)-1])
+		lastArgLower := strings.ToLower(lastArg)
+		const estimatePrefix = "originalestimate="
+		switch {
+		case strings.HasPrefix(lastArgLower, estimatePrefix):
+			originalEstimate = strings.TrimSpace(lastArg[len(estimatePrefix):])
+			descriptionParts = descriptionParts[:len(descriptionParts)-1]
+		case func() bool {
+			_, err := strconv.ParseFloat(lastArg, 64)
+			return err == nil
+		}():
+			originalEstimate = lastArg
+			descriptionParts = descriptionParts[:len(descriptionParts)-1]
+		}
+	}
+
+	result, err := workitems.CreateTask(
+		strings.TrimSpace(args[0]),
+		strings.TrimSpace(args[1]),
+		strings.TrimSpace(args[2]),
+		strings.TrimSpace(args[3]),
+		strings.Join(descriptionParts, " "),
+		originalEstimate,
+	)
+	if err != nil {
+		fatalErr(err)
+	}
+
 	printJSON(result)
 }
 
@@ -440,7 +618,7 @@ func parseReviewBundleOptions(args []string) (pullrequests.ReviewBundleOptions, 
 }
 
 func printUsageAndExit() {
-	fatalf("usage: skills-go <command> [args]\ncommands:\n  check-deprecated-dependencies <ecosystem> <package> [version]\n  list-projects <organization>\n  list-repositories <organization> <project>\n  get-pr-details <organization> <project> <repositoryId> <pullRequestId>\n  get-pr-iterations <organization> <project> <repositoryId> <pullRequestId>\n  get-pr-changes <organization> <project> <repositoryId> <pullRequestId> <iterationId>\n  get-pr-changed-files <organization> <project> <repositoryId> <pullRequestId> <iterationId>\n  get-pr-review-bundle <organization> <project> <repositoryId> <pullRequestId> [iterationId] [fileOffset] [fileLimit] [threadOffset] [threadLimit] [statusFilter] [excludeSystem] [includeLineMap]\n  get-pr-threads <organization> <project> <repositoryId> <pullRequestId> [statusFilter] [excludeSystem]\n  post-pr-comment <organization> <project> <repositoryId> <pullRequestId> <filePath> <line> <comment>\n  update-pr-thread <organization> <project> <repositoryId> <pullRequestId> <threadId> [reply] [status]\n  get-file-content <organization> <project> <repositoryId> <path> [version] [versionType]\n  get-multiple-files <organization> <project> <repositoryId> <version> <versionType> '<json_paths_array>'\n  get-commit-diffs <organization> <project> <repositoryId> <baseVersion> <targetVersion> [baseVersionType] [targetVersionType]\n  get-github-advisories <ecosystem> <package> [version] [severity] [per_page]\n  get-pr-dependency-advisories <organization> <project> <repositoryId> <pullRequestId> [iterationId] [per_page]\n  get-pr-diff-line-mapper <organization> <project> <repositoryId> <pullRequestId> <iterationId>\n  accept-pr <organization> <project> <repositoryId> <pullRequestId>\n  approve-with-suggestions <organization> <project> <repositoryId> <pullRequestId>\n  wait-for-author <organization> <project> <repositoryId> <pullRequestId>\n  reject-pr <organization> <project> <repositoryId> <pullRequestId>\n  reset-feedback <organization> <project> <repositoryId> <pullRequestId>")
+	fatalf("usage: skills-go <command> [args]\ncommands:\n  check-deprecated-dependencies <ecosystem> <package> [version]\n  list-projects <organization>\n  list-repositories <organization> <project>\n  create-task <organization> <project> <userStoryId> <title> <description> [originalEstimate]\n  get-pr-details <organization> <project> <repositoryId> <pullRequestId>\n  get-pr-iterations <organization> <project> <repositoryId> <pullRequestId>\n  get-pr-changes <organization> <project> <repositoryId> <pullRequestId> <iterationId>\n  get-pr-changed-files <organization> <project> <repositoryId> <pullRequestId> <iterationId>\n  get-pr-review-bundle <organization> <project> <repositoryId> <pullRequestId> [iterationId] [fileOffset] [fileLimit] [threadOffset] [threadLimit] [statusFilter] [excludeSystem] [includeLineMap]\n  get-pr-threads <organization> <project> <repositoryId> <pullRequestId> [statusFilter] [excludeSystem]\n  search-pr-files <organization> <project> <repositoryId> <pullRequestId> <pattern> [iterationId] [isRegexp] [caseSensitive]\n  count-pr-pattern <organization> <project> <repositoryId> <pullRequestId> <pattern> [iterationId] [isRegexp] [caseSensitive]\n  extract-pr-file-lines <organization> <project> <repositoryId> <pullRequestId> <filePath> <startLine> <endLine> [iterationId]\n  post-pr-comment <organization> <project> <repositoryId> <pullRequestId> <filePath> <line> <comment>\n  update-pr-thread <organization> <project> <repositoryId> <pullRequestId> <threadId> [reply] [status]\n  get-file-content <organization> <project> <repositoryId> <path> [version] [versionType]\n  get-multiple-files <organization> <project> <repositoryId> <version> <versionType> '<json_paths_array>'\n  get-commit-diffs <organization> <project> <repositoryId> <baseVersion> <targetVersion> [baseVersionType] [targetVersionType]\n  get-github-advisories <ecosystem> <package> [version] [severity] [per_page]\n  get-pr-dependency-advisories <organization> <project> <repositoryId> <pullRequestId> [iterationId] [per_page]\n  get-pr-diff-line-mapper <organization> <project> <repositoryId> <pullRequestId> <iterationId>\n  build-pr-line-link <organization> <project> <repositoryId> <pullRequestId> <filePath> <line> [lineEnd]\n  accept-pr <organization> <project> <repositoryId> <pullRequestId>\n  approve-with-suggestions <organization> <project> <repositoryId> <pullRequestId>\n  wait-for-author <organization> <project> <repositoryId> <pullRequestId>\n  reject-pr <organization> <project> <repositoryId> <pullRequestId>\n  reset-feedback <organization> <project> <repositoryId> <pullRequestId>")
 }
 
 func fatalErr(err error) {
